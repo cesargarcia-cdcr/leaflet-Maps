@@ -432,17 +432,22 @@
 <script src="directory.js"></script>
 <script src="loading-screen-W-LOGS.js"></script>
 
-<!-- 3. Single ES module entry for OPFS Visit Type XML tables -->
+<!-- 3. Single ES module entry for OPFS Visit Type DOCX files -->
 <script type="module">
     import { renderOpfsVisitTypeSections } from "./visitTypeRenderer.js";
 
     window.renderOpfsVisitTypeSections = renderOpfsVisitTypeSections;
 
     async function runVisitTypeRender() {
+        const container = document.getElementById("content-area");
         try {
             await renderOpfsVisitTypeSections("content-area");
         } catch (err) {
-            console.error("Visit type render failed:", err);
+            console.error("Visit type DOCX render failed:", err);
+            if (container) {
+                container.className = "";
+                container.innerHTML = `<div class="msg-box info-msg">Unable to render visit type DOCX files.</div>`;
+            }
         }
     }
 
