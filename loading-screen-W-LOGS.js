@@ -24,11 +24,11 @@ const OVER_LOGS = [
     "🟢 [Green Leader]: Parameter ?data=... successfully backed up to OPFS.", // 18
     "🟢 [Green Leader]: Stowing cargo safely into OPFS bay:", // 19
     "🟢 [Green Leader]: Dynamic synchronization and mapping completed successfully for:", // 20
-    "🟢 [Green Leader]: Scanning hyperdrive converter for:", // 21
-    "🟢 [Green Leader]: Engaging Mammoth tractor beam on:", // 22
-    "🟢 [Green Leader]: Opening OPFS hangar bay 'Visit_Types'...", // 23
-    "🟢 [Green Leader]: Securing sub-sector folder under 'Visit_Types':", // 24
-    "🟢 [Green Leader]: Transmissions converted and locked in OPFS bay:", // 25
+    null, // 21-25 reserved log indexes
+    null,
+    null,
+    null,
+    null,
     "🖤 [Rogue]: No URL provided. Attempting offline fallback from OPFS using:", // 26
     "🖤 [Rogue]: Attempting emergency fallback with 'cache_payload.json'...", // 27
     "🖤 [Rogue]: Cache-busting token applied to Lite Payload:", // 28
@@ -41,13 +41,13 @@ const OVER_LOGS = [
     "🟢 [Green Leader]: Accessing OPFS main hangar bay...", // 35
     "🟡 [Gold Leader]: Pinging command relay for READ_MANIFEST...", // 36
     "🟡 [Gold Leader]: Manifest acquired. Queued downloadable cargo items:", // 37
-    "🔵 [Blue Leader]: Word beacon detected! Rerouting payload to hangar:", // 38
+    null, // 38 reserved log index
     "🟢 [Green Leader]: Cargo bay missing local copy for:", // 39
     "🟡 [Gold Leader]: Comparing sensor timestamps for:", // 40
     "🟢 [Green Leader]: Local cargo is already up to date. Bypassing run:", // 41
     "🟡 [Gold Leader]: Stale or missing cargo detected. Launching download run:", // 42
     "🟡 [Gold Leader]: Requesting DOWNLOAD_FILE for:", // 43
-    "🔵 [Blue Leader]: Raw .docx bytes received. Passing to Green Leader for HTML conversion:", // 44
+    null, // 44 reserved log index
     "🟢 [Green Leader]: Standard cargo stowed in OPFS bay:", // 45
     "🟡 [Gold Leader]: One or more cargo runs hit turbulence; holding stale-file purge to protect valid local files.", // 46
     "🟢 [Green Leader]: All cargo runs clear. Sweeping stale files from OPFS bays...", // 47
@@ -77,6 +77,8 @@ over(6);
 (function() {
     let logWriteQueue = Promise.resolve();
     const DEFAULT_LOG_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+    const LOG_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+    let lastExpiredLogCleanupAt = 0;
 
     async function removeExpiredLogFiles(directoryHandle, cutoff, removeEmptyDirectories = false) {
         const entries = [];
@@ -130,7 +132,13 @@ over(6);
             return Promise.reject(new RangeError("Log retention age must be a non-negative number of milliseconds."));
         }
 
-        const cleanupOperation = logWriteQueue.catch(() => {}).then(() => deleteExpiredLogFiles(maxAgeMs));
+        const cleanupOperation = logWriteQueue.catch(() => {}).then(async () => {
+            const removedCount = await deleteExpiredLogFiles(maxAgeMs);
+            if (maxAgeMs <= DEFAULT_LOG_MAX_AGE_MS) {
+                lastExpiredLogCleanupAt = Date.now();
+            }
+            return removedCount;
+        });
         logWriteQueue = cleanupOperation;
         return cleanupOperation;
     }
@@ -139,7 +147,10 @@ over(6);
         const writeOperation = logWriteQueue.catch(() => {}).then(async () => {
             if (!logContentString.trim()) return false;
 
-            await deleteExpiredLogFiles(DEFAULT_LOG_MAX_AGE_MS);
+            if (Date.now() - lastExpiredLogCleanupAt >= LOG_CLEANUP_INTERVAL_MS) {
+                await deleteExpiredLogFiles(DEFAULT_LOG_MAX_AGE_MS);
+                lastExpiredLogCleanupAt = Date.now();
+            }
             const rootDir = await navigator.storage.getDirectory();
             const logsDir = await rootDir.getDirectoryHandle("Logs", { create: true });
             const fileHandle = await logsDir.getFileHandle(logFilename, { create: true });
@@ -364,9 +375,6 @@ window.GreenLeaderStorage.restoreCacheFromOPFSToLocalStorage = async function(fi
         const storageKey = filename.includes("lite") ? "lite_payload_cache" : "cache_payload";
 
         localStorage.setItem(storageKey, content);
-        if (filename === "cache_payload.json") {
-            localStorage.setItem("cache_payload", content);
-        }
 
         for (const [sectionKey, sectionData] of Object.entries(parsedData)) {
             const globalPropName = `global${sectionKey.charAt(0).toUpperCase() + sectionKey.slice(1)}`;
@@ -412,52 +420,6 @@ window.GreenLeaderStorage.restoreOfflineData = async function() {
     }
 
     return false;
-};
-
-window.GreenLeaderStorage.saveDocxBufferAsHtmlInVisitTypes = async function(arrayBuffer, outputRelativePath) {
-    over(21, outputRelativePath);
-
-    if (typeof window.mammoth === "undefined" || typeof window.mammoth.convertToHtml !== "function") {
-        console.error("💥 [Green Leader]: Mammoth converter offline! Check script load order on loading-screen.html.");
-        throw new Error("Mammoth.js browser bundle is not loaded.");
-    }
-
-    const cleanParts = outputRelativePath.split("/").filter(Boolean);
-    const htmlFilename = cleanParts.pop();
-    const sourceDocxName = htmlFilename.replace(/\.html$/i, ".docx");
-
-    over(22, sourceDocxName, `${arrayBuffer.byteLength} bytes`);
-    const conversionResult = await window.mammoth.convertToHtml(
-        { arrayBuffer },
-        { styleMap: ["table => table.guideline-table:fresh"] }
-    );
-
-    if (Array.isArray(conversionResult.messages) && conversionResult.messages.length > 0) {
-        console.warn(`🟡 [Gold Leader]: Mammoth reported minor hull advisories for '${sourceDocxName}':`, conversionResult.messages);
-    }
-
-    const wrappedHtml = [
-        `<article class="docx-guideline" data-source-docx="${sourceDocxName}">`,
-        conversionResult.value,
-        `</article>`
-    ].join("\n");
-
-    over(23);
-    const rootDir = await navigator.storage.getDirectory();
-    let currentDir = await rootDir.getDirectoryHandle("Visit_Types", { create: true });
-    for (const folderName of cleanParts) {
-        over(24, folderName);
-        currentDir = await currentDir.getDirectoryHandle(folderName, { create: true });
-    }
-
-    const htmlHandle = await currentDir.getFileHandle(htmlFilename, { create: true });
-    const writable = await htmlHandle.createWritable();
-    await writable.write(wrappedHtml);
-    await writable.close();
-
-    const savedPath = cleanParts.length ? `Visit_Types/${cleanParts.join("/")}/${htmlFilename}` : `Visit_Types/${htmlFilename}`;
-    over(25, savedPath);
-    return savedPath;
 };
 
 // --- CORE LITE REQUEST ---
@@ -618,19 +580,7 @@ async function fetchAndProcessData(isManual = false) {
 }
 
 window.GreenLeaderStorage.getSyncedAssetPath = function(item) {
-    let rawPath = item.path || "";
-    if (!rawPath && item.downloadUrl) {
-        const separatorIndex = item.downloadUrl.lastIndexOf("//");
-        rawPath = separatorIndex >= 0
-            ? `${item.downloadUrl.slice(0, separatorIndex)}/${item.downloadUrl.slice(separatorIndex + 2)}`
-            : item.downloadUrl;
-    }
-    if (rawPath.endsWith("/") && item.name) {
-        rawPath += item.name;
-    } else if (!rawPath.endsWith("/") && !rawPath.endsWith(item.name)) {
-        rawPath = `${rawPath}/${item.name}`;
-    }
-    return rawPath.replace(/\\/g, "/").replace(/([^:]\/)\/+/g, "$1");
+    return item.path.trim().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/+|\/+$/g, "");
 };
 
 window.GreenLeaderStorage.removeStaleSyncedFiles = async function(directoryHandle, expectedFiles, parentPath = "") {
@@ -764,7 +714,8 @@ window.LSEngine.taskSyncFiles = async function(overrideUrl = null) {
         }
 
         const fileItems = manifestSections.flatMap(([, items]) => items).filter(item => {
-            if (!item || typeof item !== "object" || !item.name || (!item.path && !item.downloadUrl)) return false;
+            if (!item || typeof item !== "object" || !item.name ||
+                typeof item.path !== "string" || !item.path.trim()) return false;
             const type = (item.type || "").toLowerCase();
             return type !== "directory" && type !== "folder";
         });
@@ -784,35 +735,24 @@ window.LSEngine.taskSyncFiles = async function(overrideUrl = null) {
             const progressPercent = Math.min(50 + Math.floor((processedCount / totalFiles) * 45), 95);
 
             try {
-                const cleanFilePath = window.GreenLeaderStorage.getSyncedAssetPath(item);
-                const pathParts = cleanFilePath.split("/").filter(Boolean);
+                const serverFilePath = window.GreenLeaderStorage.getSyncedAssetPath(item);
+                const pathParts = serverFilePath.split("/");
                 if (pathParts[0]?.toLowerCase() === "shared documents") pathParts.shift();
                 if (pathParts.length < 2 || pathParts.some(part => part === "." || part === "..")) {
-                    throw new Error(`Invalid manifest file path '${cleanFilePath}'.`);
+                    throw new Error(`Invalid manifest file path '${serverFilePath}'.`);
                 }
 
                 const rawDirectory = pathParts.shift();
                 const managedDirectory = rawDirectory.toLowerCase() === "guidelines_info" ? "Guidelines_Info" : rawDirectory;
                 const expectedRelativePath = pathParts.join("/");
-                const fileName = pathParts[pathParts.length - 1];
-                const isDocxFile = /\.docx$/i.test(fileName);
 
-                const outputDirectory = isDocxFile ? "Visit_Types" : managedDirectory;
-                const outputRelativePath = isDocxFile
-                    ? expectedRelativePath.replace(/\.docx$/i, ".html")
-                    : expectedRelativePath;
-
-                if (isDocxFile) {
-                    over(38, fileName, `${outputDirectory}/${outputRelativePath}`);
+                if (!expectedFilesByDirectory.has(managedDirectory)) {
+                    expectedFilesByDirectory.set(managedDirectory, new Set());
                 }
+                expectedFilesByDirectory.get(managedDirectory).add(expectedRelativePath);
 
-                if (!expectedFilesByDirectory.has(outputDirectory)) {
-                    expectedFilesByDirectory.set(outputDirectory, new Set());
-                }
-                expectedFilesByDirectory.get(outputDirectory).add(outputRelativePath);
-
-                let currentDirHandle = await rootDir.getDirectoryHandle(outputDirectory, { create: true });
-                const outputParts = outputRelativePath.split("/");
+                let currentDirHandle = await rootDir.getDirectoryHandle(managedDirectory, { create: true });
+                const outputParts = expectedRelativePath.split("/");
                 for (const folderName of outputParts.slice(0, -1)) {
                     currentDirHandle = await currentDirHandle.getDirectoryHandle(folderName, { create: true });
                 }
@@ -852,12 +792,12 @@ window.LSEngine.taskSyncFiles = async function(overrideUrl = null) {
                     window.LSEngine.setProgress(progressPercent, `Downloading asset (${processedCount}/${totalFiles}): ${item.name}`, "DOWNLOADING");
                 }
 
-                over(43, cleanFilePath);
+                over(43, serverFilePath);
                 const downloadRes = await fetch(baseUrl, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     cache: "no-store",
-                    body: JSON.stringify({ action: "DOWNLOAD_FILE", filePath: cleanFilePath })
+                    body: JSON.stringify({ action: "DOWNLOAD_FILE", filePath: serverFilePath })
                 });
 
                 if (!downloadRes.ok) {
@@ -865,20 +805,14 @@ window.LSEngine.taskSyncFiles = async function(overrideUrl = null) {
                     throw new Error(`Asset download failed (HTTP ${downloadRes.status}): ${errorDetails}`);
                 }
 
-                if (isDocxFile) {
-                    over(44, fileName);
-                    const docxBuffer = await downloadRes.arrayBuffer();
-                    await window.GreenLeaderStorage.saveDocxBufferAsHtmlInVisitTypes(docxBuffer, outputRelativePath);
-                } else {
-                    const fileContent = await downloadRes.blob();
-                    if (!fileHandle) {
-                        fileHandle = await currentDirHandle.getFileHandle(outputFileName, { create: true });
-                    }
-                    const writable = await fileHandle.createWritable();
-                    await writable.write(fileContent);
-                    await writable.close();
-                    over(45, `${outputDirectory}/${outputFileName}`);
+                const fileContent = await downloadRes.blob();
+                if (!fileHandle) {
+                    fileHandle = await currentDirHandle.getFileHandle(outputFileName, { create: true });
                 }
+                const writable = await fileHandle.createWritable();
+                await writable.write(fileContent);
+                await writable.close();
+                over(45, `${managedDirectory}/${outputFileName}`);
             } catch (fileErr) {
                 syncFailed = true;
                 console.warn("💥 [Red Leader]: Hull breach while processing manifest file:", {
