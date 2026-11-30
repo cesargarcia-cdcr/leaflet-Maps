@@ -580,7 +580,14 @@ async function fetchAndProcessData(isManual = false) {
 }
 
 window.GreenLeaderStorage.getSyncedAssetPath = function(item) {
-    return item.path.trim().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/+|\/+$/g, "");
+    const rawFolder = String(item?.path || "").trim().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\/+|\/+$/g, "");
+    const rawName = String(item?.name || "").trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+
+    if (!rawName) return rawFolder;
+    if (!rawFolder) return rawName;
+    if (rawFolder === rawName || rawFolder.endsWith(`/${rawName}`)) return rawFolder;
+
+    return `${rawFolder}/${rawName}`;
 };
 
 window.GreenLeaderStorage.removeStaleSyncedFiles = async function(directoryHandle, expectedFiles, parentPath = "") {
