@@ -3,7 +3,7 @@ import { renderAsync } from "https://cdn.jsdelivr.net/npm/docx-preview@0.4.1/+es
 async function getVisitTypeDirectory() {
     const root = await navigator.storage.getDirectory();
     const powerAppData = await root.getDirectoryHandle("powerAppData");
-    return await powerAppData.getDirectoryHandle("Visit type");
+    return await powerAppData.getDirectoryHandle("Visit Type");
 }
 
 async function collectDocxFiles(dirHandle) {
