@@ -317,17 +317,23 @@ padding: 0;
 }
 
 .word-page {
-max-width: 1700px;
-width: 100%;
-margin: 0 auto;
-padding: 0 15px;
+    max-width: none;
+    width: 100%;
+    margin: 0 auto;
+    padding: 0 8px;
 }
 
 .note-grid-container {
-display: grid;
-grid-template-columns: 1fr 1.3fr;
-gap: 24px;
-align-items: start;
+    display: grid;
+    grid-template-columns: minmax(360px, 0.85fr) minmax(620px, 1.55fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.note-column-left,
+.directory-column-right,
+.epic-guide-scroll-container {
+    min-width: 0;
 }
 
 .form-card-box {
