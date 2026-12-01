@@ -54,49 +54,37 @@ export function applyVisitTypeTableFilter(query = "", containerId = "content-are
         .split(/\s+/)
         .filter(Boolean);
 
-    const blocks = container.querySelectorAll(".vt-docx-block");
-    let totalVisibleRows = 0;
+    let totalMatches = 0;
 
-    blocks.forEach(block => {
+    container.querySelectorAll(".vt-docx-block").forEach(block => {
         const docTitle = block.dataset.docTitle || "";
-        const tables = block.querySelectorAll("table");
-        let blockVisibleRows = 0;
+        let blockMatches = 0;
 
-        tables.forEach(table => {
+        block.querySelectorAll("table").forEach(table => {
             const rows = Array.from(table.querySelectorAll("tr"));
+            if (!rows.length) return;
+
+            const [titleRow, ...bodyRows] = rows;
             let tableMatches = 0;
 
-            rows.forEach((row, index) => {
-                const isHeaderRow = Boolean(row.closest("thead")) || (index === 0 && row.querySelectorAll("th").length > 0);
-                if (isHeaderRow) {
-                    row.style.display = "";
-                    return;
-                }
-
-                const haystack = getRowFilterText(row, docTitle);
-                const matches = terms.every(term => haystack.includes(term));
-
+            for (const row of bodyRows) {
+                const matches = !terms.length || terms.every(t => getRowFilterText(row, docTitle).includes(t));
                 row.style.display = matches ? "" : "none";
-                if (matches) {
-                    tableMatches += 1;
-                }
-            });
-
-            const showTable = terms.length === 0 || tableMatches > 0;
-            table.style.display = showTable ? "" : "none";
-            if (showTable) {
-                blockVisibleRows += tableMatches;
+                if (matches) tableMatches += 1;
             }
+
+            const showTable = !terms.length || tableMatches > 0;
+            titleRow.style.display = showTable ? "" : "none";
+            table.style.display = showTable ? "" : "none";
+            if (showTable) blockMatches += tableMatches;
         });
 
-        // Show block if no filter is active or at least one table row matches
-        const showBlock = terms.length === 0 || blockVisibleRows > 0;
-        block.style.display = showBlock ? "" : "none";
-        totalVisibleRows += blockVisibleRows;
+        block.style.display = (!terms.length || blockMatches > 0) ? "" : "none";
+        totalMatches += blockMatches;
     });
 
     let emptyMsg = container.querySelector(".vt-filter-empty");
-    if (terms.length > 0 && totalVisibleRows === 0) {
+    if (terms.length && totalMatches === 0) {
         if (!emptyMsg) {
             emptyMsg = document.createElement("div");
             emptyMsg.className = "msg-box info-msg vt-filter-empty";
@@ -108,7 +96,6 @@ export function applyVisitTypeTableFilter(query = "", containerId = "content-are
         emptyMsg.style.display = "none";
     }
 }
-
 function bindSearchInput(containerId = "content-area") {
     const searchInput = document.getElementById("live-search-input");
     if (!searchInput) return;
