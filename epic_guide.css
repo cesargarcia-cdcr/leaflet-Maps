@@ -52,23 +52,18 @@
     background: transparent !important;
 }
 
-/* Hide non-table direct children of section.vt-docx, keeping <header> and <article> */
-#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx > :not(table):not(header):not(article) {
-    display: none !important;
+#content-area .vt-docx-details {
+    margin-top: 12px;
 }
 
-#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx > header,
-#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx > article {
-    display: block !important;
-    visibility: visible !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    height: auto !important;
+#content-area .vt-docx-details > summary {
+    cursor: pointer;
+    font-weight: 600;
+    padding: 6px 0;
 }
 
-#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx > header > :not(table),
-#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx > article > :not(table) {
-    display: none !important;
+#content-area .vt-docx-full {
+    margin-top: 8px;
 }
 
 #content-area .vt-docx-host table {

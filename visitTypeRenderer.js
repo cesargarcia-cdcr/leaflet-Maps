@@ -14,7 +14,8 @@ async function collectDocxFiles(dirHandle) {
             files.push({
                 name,
                 title: name.replace(/\.docx$/i, "").replace(/[-_]+/g, " ").trim(),
-                handle
+                handle,
+                dirHandle
             });
         }
     }
@@ -27,7 +28,8 @@ async function collectDocxFiles(dirHandle) {
                     files.push({
                         name,
                         title: name.replace(/\.docx$/i, "").replace(/[-_]+/g, " ").trim(),
-                        handle
+                        handle,
+                        dirHandle: subDir
                     });
                 }
             }
@@ -44,19 +46,56 @@ function getRowFilterText(row, docTitle) {
     return `${docTitle} ${row.textContent || ""}`.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-function isTargetEpicVisitTable(table) {
-    const rows = Array.from(table.querySelectorAll("tr"));
-    if (rows.length < 2) return false;
+async function collectTableXmlFiles(dirHandle) {
+    const files = [];
 
-    const secondRowFirstCell = rows[1].querySelector("th, td");
-    if (!secondRowFirstCell) return false;
+    for await (const [name, handle] of dirHandle.entries()) {
+        const match = name.match(/^tableXml(\d+)\.txt$/i);
+        if (handle.kind === "file" && match) {
+            files.push({ name, number: Number(match[1]), handle });
+        }
+    }
 
-    const normalizedText = (secondRowFirstCell.textContent || "")
-        .replace(/\s+/g, " ")
-        .trim()
-        .toLowerCase();
+    return files.sort((a, b) => a.number - b.number || a.name.localeCompare(b.name));
+}
 
-    return normalizedText.startsWith("epic visit type ");
+function normalizeTableText(text) {
+    return String(text || "").toLowerCase().replace(/\s+/g, "");
+}
+
+async function getTableXmlText(fileHandle) {
+    const xmlText = await (await fileHandle.getFile()).text();
+    const parser = new DOMParser();
+    let xmlDocument = parser.parseFromString(xmlText, "application/xml");
+    if (xmlDocument.querySelector("parsererror")) {
+        const namespaces = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"
+            xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"
+            xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"`;
+        const fragment = xmlText.replace(/^\s*<\?xml[^?]*\?>/, "");
+        xmlDocument = parser.parseFromString(`<root ${namespaces}>${fragment}</root>`, "application/xml");
+    }
+    if (xmlDocument.querySelector("parsererror")) {
+        throw new Error("The file is not well-formed XML.");
+    }
+
+    const elements = [xmlDocument.documentElement, ...xmlDocument.getElementsByTagName("*")];
+    const tableElement = elements.find(element => element.localName === "tbl");
+    if (!tableElement) {
+        throw new Error("The XML file does not contain a Word table.");
+    }
+
+    const cellElements = Array.from(tableElement.getElementsByTagName("*"))
+        .filter(element => element.localName === "tc");
+    const tableText = cellElements.map(cell => Array.from(cell.getElementsByTagName("*"))
+        .filter(element => element.localName === "t")
+        .map(element => element.textContent || "")
+        .join("")).join("");
+
+    if (!normalizeTableText(tableText)) {
+        throw new Error("The Word table contains no searchable text.");
+    }
+    return normalizeTableText(tableText);
 }
 
 export function applyVisitTypeTableFilter(query = "", containerId = "content-area") {
@@ -75,35 +114,21 @@ export function applyVisitTypeTableFilter(query = "", containerId = "content-are
         const docTitle = block.dataset.docTitle || "";
         let blockMatches = 0;
 
-        block.querySelectorAll("table").forEach(table => {
-            if (!isTargetEpicVisitTable(table)) {
-                table.style.display = "none";
-                return;
-            }
-
+        block.querySelectorAll(".vt-docx-extracted table").forEach(table => {
             const rows = Array.from(table.querySelectorAll("tr"));
-            const titleRow = rows[0];
             const searchableRows = rows.slice(1);
-            let tableMatches = 0;
 
             for (const row of searchableRows) {
                 const matches = !terms.length || terms.every(t => getRowFilterText(row, docTitle).includes(t));
                 row.style.display = matches ? "" : "none";
-                if (matches) tableMatches += 1;
+                if (matches) blockMatches += 1;
             }
 
-            const showTable = !terms.length || tableMatches > 0;
-            if (titleRow) {
-                titleRow.style.display = showTable ? "" : "none";
-            }
-            table.style.display = showTable ? "" : "none";
-
-            if (showTable) {
-                blockMatches += !terms.length ? searchableRows.length : tableMatches;
-            }
+            if (rows[0]) rows[0].style.display = "";
+            table.style.display = "";
         });
 
-        block.style.display = (!terms.length || blockMatches > 0) ? "" : "none";
+        block.style.display = "";
         totalMatches += blockMatches;
     });
 
@@ -153,6 +178,7 @@ export async function renderOpfsVisitTypeSections(containerId = "content-area") 
     for (const item of docxEntries) {
         const file = await item.handle.getFile();
         const arrayBuffer = await file.arrayBuffer();
+        const tableXmlFiles = await collectTableXmlFiles(item.dirHandle);
 
         const docBlock = document.createElement("div");
         docBlock.className = "vt-docx-block";
@@ -163,15 +189,35 @@ export async function renderOpfsVisitTypeSections(containerId = "content-area") 
         docHeading.className = "vt-docx-title";
         docHeading.textContent = item.title;
 
-        const bodyWrap = document.createElement("div");
-        bodyWrap.className = "epic-guide-table-wrap vt-docx-wrap";
+        const tableWrap = document.createElement("div");
+        tableWrap.className = "epic-guide-table-wrap vt-docx-wrap";
 
+        const tableHost = document.createElement("div");
+        tableHost.className = "vt-docx-host vt-docx-extracted";
+        const tableWrapper = document.createElement("div");
+        tableWrapper.className = "vt-docx-wrapper";
+        const tableSection = document.createElement("section");
+        tableSection.className = "vt-docx";
+        tableWrapper.appendChild(tableSection);
+        tableHost.appendChild(tableWrapper);
+        tableWrap.appendChild(tableHost);
+
+        const fullDocument = document.createElement("details");
+        fullDocument.className = "vt-docx-details";
+        const fullDocumentSummary = document.createElement("summary");
+        fullDocumentSummary.textContent = "Show full document";
+        fullDocument.appendChild(fullDocumentSummary);
+
+        const fullDocumentWrap = document.createElement("div");
+        fullDocumentWrap.className = "epic-guide-table-wrap vt-docx-wrap";
         const viewerHost = document.createElement("div");
-        viewerHost.className = "vt-docx-host";
-        bodyWrap.appendChild(viewerHost);
+        viewerHost.className = "vt-docx-host vt-docx-full";
+        fullDocumentWrap.appendChild(viewerHost);
+        fullDocument.appendChild(fullDocumentWrap);
 
         docBlock.appendChild(docHeading);
-        docBlock.appendChild(bodyWrap);
+        docBlock.appendChild(tableWrap);
+        docBlock.appendChild(fullDocument);
         container.appendChild(docBlock);
 
         await renderAsync(arrayBuffer, viewerHost, null, {
@@ -187,6 +233,39 @@ export async function renderOpfsVisitTypeSections(containerId = "content-area") 
             renderEndnotes: true,
             useBase64URL: true
         });
+
+        viewerHost.querySelectorAll("table").forEach(table => {
+            table.dataset.vtNormalizedText = normalizeTableText(table.textContent);
+        });
+
+        const renderedTables = Array.from(viewerHost.querySelectorAll("table"));
+        const usedTables = new Set();
+        if (tableXmlFiles.length === 0) {
+            const message = document.createElement("div");
+            message.className = "msg-box info-msg";
+            message.textContent = "No tableXml*.txt files found beside this DOCX.";
+            tableSection.appendChild(message);
+        }
+
+        for (const tableXmlFile of tableXmlFiles) {
+            try {
+                const tableText = await getTableXmlText(tableXmlFile.handle);
+                const match = renderedTables.find(table =>
+                    !usedTables.has(table) && table.dataset.vtNormalizedText === tableText
+                );
+                if (!match) {
+                    throw new Error("No matching rendered DOCX table was found.");
+                }
+                usedTables.add(match);
+                tableSection.appendChild(match.cloneNode(true));
+            } catch (error) {
+                console.warn(`Could not render ${tableXmlFile.name} for ${item.name}:`, error);
+                const message = document.createElement("div");
+                message.className = "msg-box info-msg vt-docx-table-error";
+                message.textContent = `${tableXmlFile.name}: ${error.message}`;
+                tableSection.appendChild(message);
+            }
+        }
     }
 
     bindSearchInput(containerId);
