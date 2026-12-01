@@ -38,19 +38,35 @@
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    padding: 8px !important;
+    padding: 4px !important;
     margin: 0 !important;
     box-shadow: none !important;
     background: transparent !important;
 }
 
+/* Hide non-table direct children of section.vt-docx, but keep <header> so header tables stay visible */
+#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx > :not(table):not(header) {
+    display: none !important;
+}
+
+#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx > header {
+    display: block !important;
+    visibility: visible !important;
+    width: auto !important;
+    height: auto !important;
+}
+
+#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx > header > :not(table) {
+    display: none !important;
+}
+
 #content-area .vt-docx-host table {
-    display: table;
+    display: table !important;
     min-width: 100%;
     width: max-content !important;
     max-width: none !important;
-    visibility: visible;
-    opacity: 1;
+    visibility: visible !important;
+    opacity: 1 !important;
     border-collapse: collapse;
     font-size: 0.875rem;
     line-height: 1.35;
@@ -75,6 +91,13 @@
     color: inherit;
 }
 
+/* Keep the first row of each table styled as a banner/header row */
+#content-area .vt-docx-host table tr:first-child th,
+#content-area .vt-docx-host table tr:first-child td {
+    font-weight: 700;
+    background: rgba(148, 163, 184, 0.16);
+}
+
 .epic-guide-scroll-container #content-area {
     min-width: 0;
 }
@@ -82,26 +105,4 @@
 .epic-guide-scroll-container {
     overflow: auto;
     max-height: 65vh;
-}
-
-/* Hide non-table content inside rendered DOCX blocks from the start */
-#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx > :not(table) {
-    display: none !important;
-}
-
-#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx {
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: 100% !important;
-    padding: 4px !important;
-    margin: 0 !important;
-    box-shadow: none !important;
-    background: transparent !important;
-}
-
-/* Keep the first row of each table styled as a banner/header row */
-#content-area .vt-docx-host table tr:first-child th,
-#content-area .vt-docx-host table tr:first-child td {
-    font-weight: 700;
-    background: rgba(148, 163, 184, 0.16);
 }
