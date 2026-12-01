@@ -19,7 +19,6 @@ async function collectDocxFiles(dirHandle) {
         }
     }
 
-    // Optional fallback if .docx files are placed inside a subfolder
     if (files.length === 0) {
         try {
             const subDir = await dirHandle.getDirectoryHandle("docx");
@@ -41,6 +40,89 @@ async function collectDocxFiles(dirHandle) {
     return files;
 }
 
+function getRowFilterText(row, docTitle) {
+    return `${docTitle} ${row.textContent || ""}`.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+export function applyVisitTypeTableFilter(query = "", containerId = "content-area") {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    const terms = String(query || "")
+        .toLowerCase()
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+
+    const blocks = container.querySelectorAll(".vt-docx-block");
+    let totalVisibleRows = 0;
+
+    blocks.forEach(block => {
+        const docTitle = block.dataset.docTitle || "";
+        const tables = block.querySelectorAll("table");
+        let blockVisibleRows = 0;
+
+        tables.forEach(table => {
+            const rows = Array.from(table.querySelectorAll("tr"));
+            let tableMatches = 0;
+
+            rows.forEach((row, index) => {
+                const isHeaderRow = Boolean(row.closest("thead")) || (index === 0 && row.querySelectorAll("th").length > 0);
+                if (isHeaderRow) {
+                    row.style.display = "";
+                    return;
+                }
+
+                const haystack = getRowFilterText(row, docTitle);
+                const matches = terms.every(term => haystack.includes(term));
+
+                row.style.display = matches ? "" : "none";
+                if (matches) {
+                    tableMatches += 1;
+                }
+            });
+
+            const showTable = terms.length === 0 || tableMatches > 0;
+            table.style.display = showTable ? "" : "none";
+            if (showTable) {
+                blockVisibleRows += tableMatches;
+            }
+        });
+
+        // Show block if no filter is active or at least one table row matches
+        const showBlock = terms.length === 0 || blockVisibleRows > 0;
+        block.style.display = showBlock ? "" : "none";
+        totalVisibleRows += blockVisibleRows;
+    });
+
+    let emptyMsg = container.querySelector(".vt-filter-empty");
+    if (terms.length > 0 && totalVisibleRows === 0) {
+        if (!emptyMsg) {
+            emptyMsg = document.createElement("div");
+            emptyMsg.className = "msg-box info-msg vt-filter-empty";
+            container.appendChild(emptyMsg);
+        }
+        emptyMsg.textContent = `No matching visit types found for "${query.trim()}".`;
+        emptyMsg.style.display = "";
+    } else if (emptyMsg) {
+        emptyMsg.style.display = "none";
+    }
+}
+
+function bindSearchInput(containerId = "content-area") {
+    const searchInput = document.getElementById("live-search-input");
+    if (!searchInput) return;
+
+    if (!searchInput.dataset.vtFilterBound) {
+        searchInput.dataset.vtFilterBound = "true";
+        searchInput.addEventListener("input", () => {
+            applyVisitTypeTableFilter(searchInput.value, containerId);
+        });
+    }
+
+    window.filterVisitTypeTables = (val) => applyVisitTypeTableFilter(val, containerId);
+}
+
 export async function renderOpfsVisitTypeSections(containerId = "content-area") {
     const container = document.getElementById(containerId);
     if (!container) return;
@@ -48,7 +130,7 @@ export async function renderOpfsVisitTypeSections(containerId = "content-area") 
     const visitTypeDir = await getVisitTypeDirectory();
     const docxEntries = await collectDocxFiles(visitTypeDir);
 
-    container.className = "";
+    container.className = "vt-docx-list";
     container.replaceChildren();
 
     if (docxEntries.length === 0) {
@@ -60,14 +142,14 @@ export async function renderOpfsVisitTypeSections(containerId = "content-area") 
         const file = await item.handle.getFile();
         const arrayBuffer = await file.arrayBuffer();
 
-        const sectionDiv = document.createElement("div");
-        sectionDiv.className = "section-container collapsed";
-        sectionDiv.dataset.sourceFile = item.name;
+        const docBlock = document.createElement("div");
+        docBlock.className = "vt-docx-block";
+        docBlock.dataset.sourceFile = item.name;
+        docBlock.dataset.docTitle = item.title;
 
-        const headerDiv = document.createElement("div");
-        headerDiv.className = "section-header";
-        headerDiv.textContent = item.title;
-        headerDiv.onclick = () => sectionDiv.classList.toggle("collapsed");
+        const docHeading = document.createElement("div");
+        docHeading.className = "vt-docx-title";
+        docHeading.textContent = item.title;
 
         const bodyWrap = document.createElement("div");
         bodyWrap.className = "epic-guide-table-wrap vt-docx-wrap";
@@ -76,9 +158,9 @@ export async function renderOpfsVisitTypeSections(containerId = "content-area") 
         viewerHost.className = "vt-docx-host";
         bodyWrap.appendChild(viewerHost);
 
-        sectionDiv.appendChild(headerDiv);
-        sectionDiv.appendChild(bodyWrap);
-        container.appendChild(sectionDiv);
+        docBlock.appendChild(docHeading);
+        docBlock.appendChild(bodyWrap);
+        container.appendChild(docBlock);
 
         await renderAsync(arrayBuffer, viewerHost, null, {
             className: "vt-docx",
@@ -93,5 +175,11 @@ export async function renderOpfsVisitTypeSections(containerId = "content-area") 
             renderEndnotes: true,
             useBase64URL: true
         });
+    }
+
+    bindSearchInput(containerId);
+    const currentQuery = document.getElementById("live-search-input")?.value || "";
+    if (currentQuery.trim()) {
+        applyVisitTypeTableFilter(currentQuery, containerId);
     }
 }
