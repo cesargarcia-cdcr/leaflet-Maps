@@ -216,8 +216,8 @@ export async function renderOpfsVisitTypeSections(containerId = "content-area") 
         fullDocument.appendChild(fullDocumentWrap);
 
         docBlock.appendChild(docHeading);
-        docBlock.appendChild(tableWrap);
         docBlock.appendChild(fullDocument);
+        docBlock.appendChild(tableWrap);
         container.appendChild(docBlock);
 
         await renderAsync(arrayBuffer, viewerHost, null, {

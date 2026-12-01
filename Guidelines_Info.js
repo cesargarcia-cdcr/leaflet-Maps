@@ -41,16 +41,30 @@ document.addEventListener("DOMContentLoaded", async function() {
     }
 
     function getSafeInventoryPaths(inventory) {
-        if (!inventory || typeof inventory !== "object" || Array.isArray(inventory) ||
-            !Array.isArray(inventory.Guidelines_Info)) {
-            throw new Error("The OPFS asset inventory does not contain a valid Guidelines_Info file list.");
-        }
+        if (!inventory || typeof inventory !== "object" || Array.isArray(inventory)) return null;
+        const guidelinesEntry = Object.entries(inventory).find(([directoryName]) =>
+            normalizedPath(directoryName).replace(/\/+$/, "").toLowerCase() === "guidelines_info"
+        );
+        if (!guidelinesEntry || !Array.isArray(guidelinesEntry[1])) return null;
 
-        return [...new Set(inventory.Guidelines_Info
+        return [...new Set(guidelinesEntry[1]
             .filter(path => typeof path === "string")
             .map(normalizedPath)
             .filter(path => path.toLowerCase().endsWith(".html") &&
                 path.split("/").every(part => part && part !== "." && part !== "..")))];
+    }
+
+    async function collectGuidelinePaths(directoryHandle, parentPath = "") {
+        const paths = [];
+        for await (const [name, handle] of directoryHandle.entries()) {
+            const relativePath = parentPath ? `${parentPath}/${name}` : name;
+            if (handle.kind === "directory") {
+                paths.push(...await collectGuidelinePaths(handle, relativePath));
+            } else if (name.toLowerCase().endsWith(".html")) {
+                paths.push(relativePath);
+            }
+        }
+        return paths;
     }
 
     async function readInventory(rootDir) {
@@ -265,15 +279,25 @@ document.addEventListener("DOMContentLoaded", async function() {
 
         try {
             rootDir = await navigator.storage.getDirectory();
-            const inventory = await readInventory(rootDir);
-            const inventoryPaths = getSafeInventoryPaths(inventory);
+            let inventoryPaths = null;
+            try {
+                inventoryPaths = getSafeInventoryPaths(await readInventory(rootDir));
+            } catch (error) {
+                if (error.name !== "NotFoundError" && !(error instanceof SyntaxError)) throw error;
+                console.warn("Could not read the OPFS asset inventory; rebuilding the Guidelines list from files.", error);
+            }
+            if (!inventoryPaths) {
+                console.warn("The OPFS asset inventory has no Guidelines_Info file list; rebuilding it from files.");
+                const guidelinesDir = await rootDir.getDirectoryHandle("Guidelines_Info", { create: false });
+                inventoryPaths = await collectGuidelinePaths(guidelinesDir);
+            }
             if (inventoryPaths.length === 0) {
                 entries = new Map();
                 setStatus("No HTML documents are listed in the Guidelines_Info inventory.", "guidelines-empty");
                 return;
             }
 
-            const appDataDir = await rootDir.getDirectoryHandle("App_Data", { create: false });
+            const appDataDir = await rootDir.getDirectoryHandle("App_Data", { create: true });
             entries = await buildSearchIndex(rootDir, appDataDir, inventoryPaths, status);
 
             const groups = new Map();

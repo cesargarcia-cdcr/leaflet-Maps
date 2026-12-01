@@ -20,8 +20,11 @@
 #content-area .vt-docx-wrap {
     display: block;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     overflow-x: auto;
     overflow-y: visible;
+    overscroll-behavior-x: contain;
 }
 
 #content-area .vt-docx-host {
@@ -29,7 +32,7 @@
     width: 100%;
 }
 
-#content-area .vt-docx-host .vt-docx-wrapper {
+#content-area .vt-docx-extracted .vt-docx-wrapper {
     display: block !important;
     width: 100% !important;
     min-width: 0 !important;
@@ -38,7 +41,7 @@
     background: transparent;
 }
 
-#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx {
+#content-area .vt-docx-extracted .vt-docx-wrapper > section.vt-docx {
     display: block !important;
     flex: none !important;
     width: 100% !important;
@@ -54,6 +57,8 @@
 
 #content-area .vt-docx-details {
     margin-top: 12px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 #content-area .vt-docx-details > summary {
@@ -63,7 +68,14 @@
 }
 
 #content-area .vt-docx-full {
+    width: max-content;
+    min-width: 100%;
     margin-top: 8px;
+}
+
+#content-area .vt-docx-full .vt-docx-wrapper {
+    width: max-content !important;
+    min-width: 100% !important;
 }
 
 #content-area .vt-docx-host table {
