@@ -83,3 +83,25 @@
     overflow: auto;
     max-height: 65vh;
 }
+
+/* Hide non-table content inside rendered DOCX blocks from the start */
+#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx > :not(table) {
+    display: none !important;
+}
+
+#content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    padding: 4px !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+
+/* Keep the first row of each table styled as a banner/header row */
+#content-area .vt-docx-host table tr:first-child th,
+#content-area .vt-docx-host table tr:first-child td {
+    font-weight: 700;
+    background: rgba(148, 163, 184, 0.16);
+}
