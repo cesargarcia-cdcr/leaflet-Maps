@@ -30,14 +30,22 @@
 }
 
 #content-area .vt-docx-host .vt-docx-wrapper {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
     padding: 6px;
     background: transparent;
 }
 
 #content-area .vt-docx-host .vt-docx-wrapper > section.vt-docx {
+    display: block !important;
+    flex: none !important;
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
     padding: 4px !important;
     margin: 0 !important;
     box-shadow: none !important;
