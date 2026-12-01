@@ -44,6 +44,21 @@ function getRowFilterText(row, docTitle) {
     return `${docTitle} ${row.textContent || ""}`.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+function isTargetEpicVisitTable(table) {
+    const rows = Array.from(table.querySelectorAll("tr"));
+    if (rows.length < 2) return false;
+
+    const secondRowFirstCell = rows[1].querySelector("th, td");
+    if (!secondRowFirstCell) return false;
+
+    const normalizedText = (secondRowFirstCell.textContent || "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+
+    return normalizedText.startsWith("epic visit type ");
+}
+
 export function applyVisitTypeTableFilter(query = "", containerId = "content-area") {
     const container = document.getElementById(containerId);
     if (!container) return;
@@ -61,22 +76,31 @@ export function applyVisitTypeTableFilter(query = "", containerId = "content-are
         let blockMatches = 0;
 
         block.querySelectorAll("table").forEach(table => {
-            const rows = Array.from(table.querySelectorAll("tr"));
-            if (!rows.length) return;
+            if (!isTargetEpicVisitTable(table)) {
+                table.style.display = "none";
+                return;
+            }
 
-            const [titleRow, ...bodyRows] = rows;
+            const rows = Array.from(table.querySelectorAll("tr"));
+            const titleRow = rows[0];
+            const searchableRows = rows.slice(1);
             let tableMatches = 0;
 
-            for (const row of bodyRows) {
+            for (const row of searchableRows) {
                 const matches = !terms.length || terms.every(t => getRowFilterText(row, docTitle).includes(t));
                 row.style.display = matches ? "" : "none";
                 if (matches) tableMatches += 1;
             }
 
             const showTable = !terms.length || tableMatches > 0;
-            titleRow.style.display = showTable ? "" : "none";
+            if (titleRow) {
+                titleRow.style.display = showTable ? "" : "none";
+            }
             table.style.display = showTable ? "" : "none";
-            if (showTable) blockMatches += tableMatches;
+
+            if (showTable) {
+                blockMatches += !terms.length ? searchableRows.length : tableMatches;
+            }
         });
 
         block.style.display = (!terms.length || blockMatches > 0) ? "" : "none";
@@ -96,6 +120,7 @@ export function applyVisitTypeTableFilter(query = "", containerId = "content-are
         emptyMsg.style.display = "none";
     }
 }
+
 function bindSearchInput(containerId = "content-area") {
     const searchInput = document.getElementById("live-search-input");
     if (!searchInput) return;
